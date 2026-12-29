@@ -1,0 +1,138 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs,tabularx,graphicx,microtype}
+\usepackage[hidelinks]{hyperref}
+%nombres de features, con corte de linea permitido en los guiones bajos
+\newcommand{\guion}{\textunderscore\allowbreak}
+\DeclareRobustCommand{\f}[1]{{\ttfamily\let\_\guion #1}}
+
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2em}
+
+\title{\vspace{-1.5cm}\includegraphics[width=2.6cm]{logofcen}\\[0.4cm] Selección de features para predecir\\ la probabilidad de click}
+\author{Luz Rodriguez \and Ezequiel Grenat \and Fidel Urrutia}
+\date{Machine Learning en Ads, UBA. Docente: Santiago Duran\\ Diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Comparamos siete features candidatas para sumar a un modelo de regresión logística que predice la probabilidad de click de una impresión. Elegimos tres: \f{user\_engagement\_score}, \f{ad\_quality\_score} y \f{user\_ad\_affinity}. En el conjunto de test, el log loss baja de 0,1973 a 0,1862 y el ROC-AUC sube de 0,576 a 0,699. El resultado depende de que los scores se puedan calcular antes de la impresión, algo que no pudimos verificar porque vienen sin fecha. Además, se midió sobre un solo día.
+\end{abstract}
+
+\section{Introducción}
+
+Taobao es la mayor plataforma de comercio electrónico de China, con cientos de millones de usuarios, y muestra anuncios entre los productos que estos recorren. Los anunciantes pagan por click. Para decidir qué anuncio mostrar se los ordena según lo que ofrecen por click multiplicado por la probabilidad estimada de que el usuario haga click. A esa probabilidad se la conoce como pCTR (\emph{predicted click-through rate}).
+
+Mejorar esa estimación puede tener efectos sobre el negocio. La calidad de la estimación depende en buena medida de las variables que recibe el modelo (\emph{features}).
+
+En este trabajo partimos de un modelo de regresión logística que utiliza la hora, la ubicación del anuncio, la categoría y el precio del producto y el perfil del usuario. El objetivo es decidir cuáles de siete features candidatas conviene sumarle. Para esto comparamos su aporte en validación, analizamos si se podrían tener al momento de predecir y evaluamos la selección final en un día posterior. El código y las tablas completas están en el notebook \f{tp\_integrador\_pctr.ipynb}.
+
+\section{Datos y forma de evaluar}
+
+Usamos una muestra de impresiones de Taobao separada por fecha: el conjunto de train va del 6 al 10 de mayo de 2017, el de validación son los días 11 y 12 y el de test es el 13. Los clicks son pocos: cerca del 5\% de las impresiones de train.
+
+La métrica principal es el log loss, que castiga las probabilidades alejadas de lo que ocurrió, sobre todo cuando el modelo estaba muy seguro. Como apoyo miramos el ROC-AUC, que mide si los clicks reciben un pCTR más alto que los no clicks, y el Average Precision, que resume qué tan concentrados quedan los clicks entre las impresiones de mayor pCTR.
+
+Para elegir tuvimos en cuenta dos criterios: cuánto mejora el modelo en validación y si la feature se puede tener al momento de predecir. El conjunto de test no se usó para elegir y lo evaluamos después de fijar las features.
+
+\section{Features candidatas}
+
+Las candidatas describen al usuario (\f{user\_engagement\_score}, \f{user\_lifestyle\_segment}), al anuncio (\f{ad\_quality\_score}, \f{ad\_visual\_appeal\_score}), al par usuario y categoría (\f{user\_ad\_affinity}), al pedido (\f{device\_type}) y a la visita posterior al click (\f{landing\_page\_dwell\_time}).
+
+Descartamos \f{landing\_page\_dwell\_time} de entrada. Agregada sola da el log loss más bajo (0,086), pero tiene valor en cerca del 3\% de las impresiones y todas terminaron en click porque la visita ocurre después. Al ver esto se decidió que usarla sería \emph{leakage}: el modelo recibiría información que no existe al momento de predecir.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.52\textwidth]{ctr_deciles.png}
+\caption{CTR por decil de cada score en train.}
+\label{fig:deciles}
+\end{figure}
+
+En los cuatro scores, a mayor valor hay mayor CTR (figura~\ref{fig:deciles}). \f{user\_ad\_affinity} es la que más separa. Las líneas de \f{ad\_quality\_score} y \f{ad\_visual\_appeal\_score} quedan casi superpuestas y su correlación de Spearman es 0,97, es decir que ordenan los anuncios casi de la misma manera.
+
+\section{Comparación en validación}
+
+Con las seis candidatas restantes probamos las 64 combinaciones posibles. La tabla~\ref{tab:validacion} muestra las que explican la elección. \f{user\_ad\_affinity} sola baja el log loss de 0,196 a 0,189. Con \f{ad\_quality\_score} y \f{user\_engagement\_score} se completan las tres que elegimos y llega a 0,185. A partir de ahí sumar features casi no cambia las métricas.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lccc}
+\toprule
+Features agregadas & Log loss & ROC-AUC & Average Precision \\
+\midrule
+Ninguna (modelo original) & 0,196 & 0,575 & 0,064 \\
+\f{user\_ad\_affinity} & 0,189 & 0,672 & 0,102 \\
+\f{ad\_quality\_score} y \f{user\_ad\_affinity} & 0,187 & 0,690 & 0,113 \\
+Las tres elegidas & 0,185 & 0,700 & 0,120 \\
+Las tres elegidas y \f{device\_type} & 0,185 & 0,701 & 0,120 \\
+Las seis candidatas & 0,185 & 0,701 & 0,120 \\
+\bottomrule
+\end{tabular}
+\caption{Métricas en validación al agregar features al modelo original.}
+\label{tab:validacion}
+\end{table}
+
+Como varias combinaciones quedan casi empatadas, usamos un test de Wald en train para ver si el coeficiente de cada feature puede valer 0 cuando las demás ya están en el modelo. No encontramos evidencia de que \f{user\_lifestyle\_segment}, de p-valor 0,48, y \f{ad\_visual\_appeal\_score}, de p-valor 0,67, aporten. Para \f{device\_type} sí se rechaza que valga 0.
+
+\section{Elección de features}
+
+La tabla~\ref{tab:eleccion} resume qué haría falta para usar cada feature. El dataset trae los scores ya calculados, así que la disponibilidad, el fallback (qué valor se usa si falta el dato) y el costo son supuestos nuestros.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{2.3cm}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Feature & Disponible a tiempo & Cobertura & Fallback & Costo \\
+\midrule
+\f{user\_ad\_affinity} & Sí, precalculada & 80\% & Mediana e indicador de faltante & Un valor por usuario y categoría \\
+\f{ad\_quality\_score} & Sí, precalculada & 100\% & Mediana & Un valor por anuncio \\
+\f{user\_engagement\_score} & Sí, precalculada & 100\% & Mediana & Un valor por usuario \\
+\f{device\_type} & Sí, viene con el pedido & 100\% & Sin categoría & Ninguno extra \\
+\f{user\_lifestyle\_segment} & Sí, precalculada & 100\% & Sin categoría & Un valor por usuario \\
+\f{ad\_visual\_appeal\_score} & Sí, precalculada & 100\% & Mediana & Un valor por anuncio y otro modelo \\
+\f{landing\_page\_dwell\_time} & No, es posterior al click & 3,3\% & No tiene & No aplica \\
+\bottomrule
+\end{tabularx}
+\caption{Disponibilidad, cobertura en train y costo de cada candidata. Las medianas son las de train.}
+\label{tab:eleccion}
+\end{table}
+
+\f{user\_ad\_affinity} entra porque es la que más mejora el modelo, aunque es también la más costosa: falta en el 20\% de las impresiones y requiere guardar un valor por cada usuario y categoría. Entre \f{ad\_quality\_score} y \f{ad\_visual\_appeal\_score} el resultado es casi igual, por lo que nos quedamos con la primera, que no necesita mantener otro modelo. \f{user\_engagement\_score} sube el ROC-AUC de 0,690 a 0,700 cuando ya están las otras dos.
+
+Dejamos afuera \f{device\_type} porque suma solo 0,001 de ROC-AUC y preferimos usar menos features.
+
+\section{Resultado en el conjunto de test}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lccc}
+\toprule
+ & Log loss & ROC-AUC & Average Precision \\
+\midrule
+Modelo original & 0,1973 & 0,576 & 0,066 \\
+Modelo final & 0,1862 & 0,699 & 0,122 \\
+\bottomrule
+\end{tabular}
+\caption{Métricas en el conjunto de test, el 13 de mayo de 2017.}
+\label{tab:test}
+\end{table}
+
+La mejora que vimos en validación se mantiene en un día posterior que no usamos para elegir (tabla~\ref{tab:test}). Si se toma al azar una impresión con click y otra sin click, el modelo final le asigna un pCTR más alto a la que tuvo click en 70 de cada 100 casos. El modelo original lo hacía en 58.
+
+\section{Conclusiones y trabajo futuro}
+
+Recomendamos usar \f{user\_ad\_affinity}, \f{ad\_quality\_score} y \f{user\_engagement\_score}. Con esas tres se obtiene casi toda la mejora que dan las seis candidatas que se podrían usar y \f{user\_ad\_affinity} es la que más pesa en el resultado y en el costo.
+
+El conjunto de test es un solo día, así que no sabemos cuánto podrían variar los resultados en otros. De trabajar en un caso real, correspondería evaluar en más días antes de usar el modelo.
+
+Por último, las predicciones se midieron sobre datos históricos. Con usuarios reales, sería interesante elegir una parte al azar para mostrarle anuncios ordenados con el modelo nuevo y dejar al resto con el original durante el mismo período. Esto se puede ver como un test A/B.
+
+\end{document}

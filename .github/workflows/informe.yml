@@ -1,0 +1,44 @@
+name: Compilar informe
+
+#compila informe/informe.tex y guarda el pdf actualizado en el repo
+#tambien corre si alguien sube solo el pdf para que siempre coincida con el tex
+on:
+  push:
+    branches: [main]
+    paths:
+      - "informe/**"
+      - ".github/workflows/informe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: informe
+  cancel-in-progress: false
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: informe
+          root_file: informe.tex
+
+      - name: Guardar el pdf
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add informe/informe.pdf
+          if git diff --cached --quiet; then
+            echo "El pdf ya estaba actualizado"
+            exit 0
+          fi
+          git commit -m "actualizar pdf del informe"
+          git pull --rebase origin main
+          git push origin HEAD:main
