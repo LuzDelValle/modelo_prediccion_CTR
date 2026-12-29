@@ -31,7 +31,7 @@
 
 Taobao es la mayor plataforma de comercio electrónico de China. Tiene cientos de millones de usuarios y muestra anuncios entre los productos que estos recorren. Los anunciantes pagan por click. Para decidir qué anuncio mostrar se los ordena según lo que ofrecen por click multiplicado por la probabilidad estimada de que el usuario haga click. A esa probabilidad se la conoce como pCTR (\emph{predicted click-through rate}).
 
-Mejorar esa estimación puede tener efectos sobre el negocio. La calidad de la estimación depende en buena medida de las variables que recibe el modelo (\emph{features}).
+Mejorar esa estimación puede tener efectos positivos sobre el negocio. La calidad de la estimación depende en buena medida de las variables que recibe el modelo (\emph{features}).
 
 En este trabajo partimos de un modelo de regresión logística que utiliza la hora, la ubicación del anuncio, la categoría y el precio del producto y el perfil del usuario. El objetivo es decidir cuáles de siete features candidatas conviene sumarle. Para esto comparamos su aporte en validación, analizamos si se podrían tener al momento de predecir y evaluamos la selección final en un día posterior. El código y las tablas completas están en el notebook \f{tp\_integrador\_pctr.ipynb}.
 
